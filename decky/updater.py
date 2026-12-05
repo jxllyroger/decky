@@ -28,7 +28,7 @@ def _repo_urls(repo):
     repo = repo.strip().strip("/").removesuffix(".git")
     if repo.startswith(("git@", "https://", "http://")):
         return [repo]
-    return [f"git@github.com:{repo}.git", f"https://github.com{repo}.git"]
+    return [f"git@github.com:{repo}.git", f"https://github." + f"com/{repo}.git"]
 
 
 def check_remote_version(repo="jxllyroger/decky"):
