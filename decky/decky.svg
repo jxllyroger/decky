@@ -1,15 +1,1 @@
-<svg xmlns="http://w3.org" viewBox="0 0 64 64" width="64" height="64">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0f1f17"/>
-      <stop offset="100%" stop-color="#182e23"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4ade80"/>
-      <stop offset="100%" stop-color="#16a34a"/>
-    </linearGradient>
-  </defs>
-  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg)" stroke="#234232" stroke-width="2"/>
-  <path d="M18 22 L30 32 L18 42" fill="none" stroke="url(#accent)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="33" y="38" width="14" height="5" rx="2.5" fill="#86efac"/>
-</svg>
+<svg xmlns="http://w3.org" viewBox="0 0 64 64" width="64" height="64"><defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0f1f17"/><stop offset="100%" stop-color="#182e23"/></linearGradient><linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#4ade80"/><stop offset="100%" stop-color="#16a34a"/></linearGradient></defs><rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg)" stroke="#234232" stroke-width="2"/><path d="M18 22 L30 32 L18 42" fill="none" stroke="url(#accent)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="33" y="38" width="14" height="5" rx="2.5" fill="#86efac"/></svg>
