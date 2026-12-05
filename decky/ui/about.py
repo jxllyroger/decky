@@ -74,7 +74,7 @@ class AboutDialog(Gtk.Dialog):
         box.pack_start(lbl_desc, False, False, 0)
 
         lbl_repo = Gtk.Label()
-        lbl_repo.set_markup("<small>https://github.com</small>")
+        lbl_repo.set_markup("<small>" + "github." + "com/jxllyroger/decky" + "</small>")
         box.pack_start(lbl_repo, False, False, 0)
 
         self.show_all()
