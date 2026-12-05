@@ -25,41 +25,44 @@ def get_local_version():
 
 
 def _repo_urls(repo):
-    repo = repo.strip().removesuffix(".git")
+    repo = repo.strip().strip("/").removesuffix(".git")
     if repo.startswith(("git@", "https://", "http://")):
         return [repo]
     return [f"git@github.com:{repo}.git", f"https://github.com{repo}.git"]
 
 
 def check_remote_version(repo="jxllyroger/decky"):
+    tmp_dir = tempfile.mkdtemp(prefix="decky-ver-")
     last_err = "Could not reach repository"
-    for url in _repo_urls(repo):
-        proc = subprocess.run(
-            f"git archive --remote={url} main VERSION | tar -xO",
-            shell=True,
-            capture_output=True,
-            text=True,
-            timeout=12
-        )
-        if proc.returncode == 0 and proc.stdout.strip():
-            return proc.stdout.strip()
-        if proc.stderr.strip():
-            last_err = proc.stderr.strip()
-    raise RuntimeError(last_err)
+    try:
+        for url in _repo_urls(repo):
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            os.makedirs(tmp_dir, exist_ok=True)
+            proc = subprocess.run(
+                ["git", "clone", "--depth", "1", "--branch", "main", url, tmp_dir],
+                capture_output=True, text=True, timeout=15
+            )
+            ver_file = os.path.join(tmp_dir, "VERSION")
+            if proc.returncode == 0 and os.path.exists(ver_file):
+                return open(ver_file).read().strip()
+            if proc.stderr.strip():
+                last_err = proc.stderr.strip()
+        raise RuntimeError(last_err)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def apply_github_update(repo="jxllyroger/decky"):
-    """Clone latest main via git, update ~/.local/share/decky preserving config/DB."""
     tmp_dir = tempfile.mkdtemp(prefix="decky-update-")
     try:
         cloned = False
         last_err = "Clone failed"
         for url in _repo_urls(repo):
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            os.makedirs(tmp_dir, exist_ok=True)
             proc = subprocess.run(
                 ["git", "clone", "--depth", "1", "--branch", "main", url, tmp_dir],
-                capture_output=True,
-                text=True,
-                timeout=25
+                capture_output=True, text=True, timeout=25
             )
             if proc.returncode == 0:
                 cloned = True
@@ -99,16 +102,12 @@ def restart_decky():
 
 
 def uninstall_decky(remove_config=False):
-    """Remove all installed Decky files, desktop entries, and shell helpers."""
     jumper_name = (get_setting("jumper_name") or "decky").strip()
-
     for path in (BIN_PATH, APP_DESKTOP, AUTOSTART_DESKTOP, ICON_PATH,
                  os.path.join(BASHRC_D, "deck"), os.path.join(BASHRC_D, jumper_name)):
         if os.path.exists(path):
             os.remove(path)
-
     if os.path.exists(INSTALL_DIR):
         shutil.rmtree(INSTALL_DIR, ignore_errors=True)
-
     if remove_config and os.path.exists(CONFIG_DIR):
         shutil.rmtree(CONFIG_DIR, ignore_errors=True)
