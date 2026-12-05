@@ -1,13 +1,10 @@
-# updater.py - GitHub update checker/installer and clean uninstaller
+# updater.py - GitHub update checker/installer (via git) and clean uninstaller
 
-import glob
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
-import urllib.request
-import zipfile
 
 from decky.db import get_setting
 
@@ -27,49 +24,62 @@ def get_local_version():
     return "1.0.0"
 
 
+def _repo_urls(repo):
+    repo = repo.strip().removesuffix(".git")
+    if repo.startswith(("git@", "https://", "http://")):
+        return [repo]
+    return [f"git@github.com:{repo}.git", f"https://github.com{repo}.git"]
+
+
 def check_remote_version(repo="jxllyroger/decky"):
-    url = f"https://github.com{repo}/raw/main/VERSION"
-    req = urllib.request.Request(url, headers={"User-Agent": "Decky-Updater"})
-    with urllib.request.urlopen(req, timeout=8) as resp:
-        return resp.read().decode().strip()
+    last_err = "Could not reach repository"
+    for url in _repo_urls(repo):
+        proc = subprocess.run(
+            f"git archive --remote={url} main VERSION | tar -xO",
+            shell=True,
+            capture_output=True,
+            text=True,
+            timeout=12
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
+        if proc.stderr.strip():
+            last_err = proc.stderr.strip()
+    raise RuntimeError(last_err)
 
 
 def apply_github_update(repo="jxllyroger/decky"):
-    """Download main.zip from GitHub, update ~/.local/share/decky preserving config/DB, and restart."""
-    zip_url = f"https://github.com/{repo}/archive/refs/heads/main.zip"
+    """Clone latest main via git, update ~/.local/share/decky preserving config/DB."""
     tmp_dir = tempfile.mkdtemp(prefix="decky-update-")
-    zip_path = os.path.join(tmp_dir, "main.zip")
-
     try:
-        req = urllib.request.Request(zip_url, headers={"User-Agent": "Decky-Updater"})
-        with urllib.request.urlopen(req, timeout=20) as resp, open(zip_path, "wb") as out:
-            shutil.copyfileobj(resp, out)
+        cloned = False
+        last_err = "Clone failed"
+        for url in _repo_urls(repo):
+            proc = subprocess.run(
+                ["git", "clone", "--depth", "1", "--branch", "main", url, tmp_dir],
+                capture_output=True,
+                text=True,
+                timeout=25
+            )
+            if proc.returncode == 0:
+                cloned = True
+                break
+            if proc.stderr.strip():
+                last_err = proc.stderr.strip()
 
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            zf.extractall(tmp_dir)
+        if not cloned:
+            raise RuntimeError(last_err)
 
-        extracted_dirs = [
-            os.path.join(tmp_dir, d) for d in os.listdir(tmp_dir)
-            if os.path.isdir(os.path.join(tmp_dir, d))
-        ]
-        if not extracted_dirs:
-            raise RuntimeError("Downloaded archive was empty.")
-        src_root = extracted_dirs[0]
-
-        # Handle case where repo contains unpacked files OR a nested decky-release folder
-        if not os.path.exists(os.path.join(src_root, "main.py")) and os.path.exists(os.path.join(src_root, "decky-release", "main.py")):
-            src_root = os.path.join(src_root, "decky-release")
-
-        if not os.path.exists(os.path.join(src_root, "main.py")):
-            raise RuntimeError("Invalid Decky archive structure (main.py not found).")
+        if not os.path.exists(os.path.join(tmp_dir, "main.py")):
+            raise RuntimeError("Invalid repository layout (main.py not found).")
 
         os.makedirs(INSTALL_DIR, exist_ok=True)
         for item in ("main.py", "VERSION", "README.md", "install.sh"):
-            s = os.path.join(src_root, item)
+            s = os.path.join(tmp_dir, item)
             if os.path.exists(s):
                 shutil.copy2(s, os.path.join(INSTALL_DIR, item))
 
-        src_pkg = os.path.join(src_root, "decky")
+        src_pkg = os.path.join(tmp_dir, "decky")
         dst_pkg = os.path.join(INSTALL_DIR, "decky")
         if os.path.isdir(src_pkg):
             shutil.copytree(src_pkg, dst_pkg, dirs_exist_ok=True)
@@ -96,9 +106,6 @@ def uninstall_decky(remove_config=False):
                  os.path.join(BASHRC_D, "deck"), os.path.join(BASHRC_D, jumper_name)):
         if os.path.exists(path):
             os.remove(path)
-
-    for sock in glob.glob(os.path.expanduser("~/.ssh/cm-*")):
-        pass  # Leave active unrelated sockets untouched
 
     if os.path.exists(INSTALL_DIR):
         shutil.rmtree(INSTALL_DIR, ignore_errors=True)
