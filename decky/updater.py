@@ -28,7 +28,7 @@ def get_local_version():
 
 
 def check_remote_version(repo="jxllyroger/decky"):
-    url = f"https://githubusercontent.com{repo}/main/VERSION"
+    url = f"https://github.com{repo}/raw/main/VERSION"
     req = urllib.request.Request(url, headers={"User-Agent": "Decky-Updater"})
     with urllib.request.urlopen(req, timeout=8) as resp:
         return resp.read().decode().strip()
