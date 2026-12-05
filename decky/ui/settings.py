@@ -228,7 +228,24 @@ class SettingsWindow(Gtk.Window):
         if err:
             self._show_error(f"Update check failed:\n{err}")
             return
-        msg = f"Installed: v{local_v}\nLatest on GitHub: v{remote_v}\n\nDownload and install latest from {repo} now?"
+        def _ver_tuple(v):
+            try:
+                return tuple(int(p) for p in v.lstrip("v").split("."))
+            except Exception:
+                return (0,)
+
+        if _ver_tuple(remote_v) <= _ver_tuple(local_v):
+            dlg = Gtk.MessageDialog(
+                transient_for=self,
+                message_type=Gtk.MessageType.INFO,
+                buttons=Gtk.ButtonsType.OK,
+                text=f"No updates available — you are up to date (v{local_v})."
+            )
+            dlg.run()
+            dlg.destroy()
+            return
+
+        msg = f"Update available!\n\nInstalled: v{local_v}\nLatest on GitHub: v{remote_v}\n\nDownload and install now?"
         dlg = Gtk.MessageDialog(transient_for=self, message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.YES_NO, text=msg)
         resp = dlg.run()
         dlg.destroy()
