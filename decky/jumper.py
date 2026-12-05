@@ -53,7 +53,7 @@ def write_jumper():
         f"print(base64.b64encode(_build_remote_rc(sqlite3.connect(DB_PATH)).encode()).decode())",
         f"PY",
         f")",
-        f"        ssh -t -S \"$sock\" {host} \"{remote_cmd} -t $target 'bash --rcfile <(echo $rc_b64 | base64 -d)'\"",
+        f"        ssh -t -S \"$sock\" {host} \"{remote_cmd} $target \\\"bash --rcfile <(echo $rc_b64 | base64 -d)\\\"\"",
         f"        return $?",
         f"    fi",
         f"    local sname=\"$1\"",
