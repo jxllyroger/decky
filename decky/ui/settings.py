@@ -9,6 +9,7 @@ import shutil
 
 from decky.db import get_setting, save_setting, get_oneliners
 from decky.jumper import write_jumper, write_autostart
+from decky.hotkey import normalize_hotkey, validate_hotkey
 from decky.updater import get_local_version, check_remote_version, apply_github_update, restart_decky, uninstall_decky
 
 KNOWN_TERMINALS = [
@@ -52,6 +53,16 @@ class SettingsWindow(Gtk.Window):
         self.chk_autostart.set_active(get_setting("autostart") == "true")
         app_grid.attach(lbl_autostart,      0, 2, 1, 1)
         app_grid.attach(self.chk_autostart, 1, 2, 1, 1)
+
+        hint = ("Restart Decky after changing the hotkey. Ctrl+K also deletes to end of line "
+                "in terminals; <ctrl>+<alt>+k avoids that.")
+        if os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland":
+            hint += ("\nWayland session detected: global hotkeys, window focus and auto-typing "
+                     "may not work. An X11 session is more reliable.")
+        lbl_hint = Gtk.Label(label=hint, xalign=0)
+        lbl_hint.set_line_wrap(True)
+        lbl_hint.set_max_width_chars(60)
+        app_grid.attach(lbl_hint, 0, 3, 2, 1)
 
         # --- Jumper Section ---
         jmp_frame = Gtk.Frame(label="Jumper")
@@ -174,7 +185,14 @@ class SettingsWindow(Gtk.Window):
         self.boot_grid.set_sensitive(widget.get_active())
 
     def save(self, _):
-        save_setting("hotkey",           self.entry_hotkey.get_text().strip())
+        hk_raw = self.entry_hotkey.get_text().strip()
+        hk_err = validate_hotkey(hk_raw)
+        if hk_err:
+            self._show_error(hk_err)
+            return
+        new_hk = normalize_hotkey(hk_raw)
+        hotkey_changed = new_hk != normalize_hotkey(get_setting("hotkey") or "<ctrl>+k")
+        save_setting("hotkey", new_hk)
         save_setting("terminal",         self.entry_terminal.get_text().strip())
         autostart = self.chk_autostart.get_active()
         save_setting("autostart",        "true" if autostart else "false")
@@ -210,6 +228,14 @@ class SettingsWindow(Gtk.Window):
         dialog.run()
         dialog.destroy()
         self.destroy()
+        if hotkey_changed:
+            ask = Gtk.MessageDialog(
+                message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.YES_NO,
+                text="The new hotkey takes effect after a restart. Restart Decky now?")
+            resp = ask.run()
+            ask.destroy()
+            if resp == Gtk.ResponseType.YES:
+                restart_decky()
 
     def on_check_update(self, _):
         repo = self.entry_repo.get_text().strip() or "jxllyroger/decky"

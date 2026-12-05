@@ -11,11 +11,7 @@ import threading
 from decky.db import init_db, get_setting, export_data, import_data
 
 
-def normalize_hotkey(hotkey):
-    """Normalize hotkey string to pynput format."""
-    # Convert <ctrl>k → <ctrl>+k style if missing +
-    import re
-    return re.sub(r'>([\w])', r'>+\1', hotkey)
+from decky.hotkey import normalize_hotkey
 
 
 class DeckyApp:
@@ -66,9 +62,22 @@ class DeckyApp:
                     h.join()
             except Exception as e:
                 print(f"Hotkey listener error: {e}")
+                from gi.repository import GLib
+                GLib.idle_add(self._hotkey_failed, str(e))
 
         t = threading.Thread(target=listen, daemon=True)
         t.start()
+
+    def _hotkey_failed(self, err):
+        d = Gtk.MessageDialog(
+            message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.OK,
+            text="The global hotkey could not be registered:\n" + err + "\n\n"
+                 "Left-clicking the tray icon still opens the launcher. "
+                 "Check the hotkey in Settings (for example <ctrl>+<alt>+k). "
+                 "On Wayland, global hotkeys often don't work; an X11 session is more reliable.")
+        d.run()
+        d.destroy()
+        return False
 
     def on_left_click(self, icon):
         self.show_launcher()

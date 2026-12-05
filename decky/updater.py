@@ -109,7 +109,9 @@ def apply_github_update(repo="jxllyroger/decky"):
 
 def restart_decky():
     main_py = os.path.join(INSTALL_DIR, "main.py")
-    subprocess.Popen([sys.executable, main_py], start_new_session=True)
+    # short delay so this process releases the single-instance lock before the new one starts
+    subprocess.Popen(["sh", "-c", 'sleep 0.6; exec "$0" "$@"', sys.executable, main_py],
+                     start_new_session=True)
     os._exit(0)
 
 
