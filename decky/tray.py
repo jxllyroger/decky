@@ -1,3 +1,4 @@
+from decky.ui.about import show_startup_splash, AboutDialog
 # tray.py - System tray icon and right-click menu
 
 import gi
@@ -126,7 +127,6 @@ class DeckyApp:
 
     def open_settings(self, _):
         from decky.ui.settings import SettingsWindow
-from decky.ui.about import show_startup_splash, AboutDialog
         SettingsWindow().show_all()
 
     def on_export(self, _):
