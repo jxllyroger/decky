@@ -40,7 +40,7 @@ def check_remote_version(repo="jxllyroger/decky"):
             os.makedirs(tmp_dir, exist_ok=True)
             proc = subprocess.run(
                 ["git", "clone", "--depth", "1", "--branch", "main", url, tmp_dir],
-                capture_output=True, text=True, timeout=15
+                cwd="/tmp", capture_output=True, text=True, timeout=15
             )
             ver_file = os.path.join(tmp_dir, "VERSION")
             if proc.returncode == 0 and os.path.exists(ver_file):
@@ -62,7 +62,7 @@ def apply_github_update(repo="jxllyroger/decky"):
             os.makedirs(tmp_dir, exist_ok=True)
             proc = subprocess.run(
                 ["git", "clone", "--depth", "1", "--branch", "main", url, tmp_dir],
-                capture_output=True, text=True, timeout=25
+                cwd="/tmp", capture_output=True, text=True, timeout=25
             )
             if proc.returncode == 0:
                 cloned = True
