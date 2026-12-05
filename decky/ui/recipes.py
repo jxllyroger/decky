@@ -4,7 +4,7 @@ import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
 
-from decky.db import get_recipes, save_recipe, delete_recipe, get_oneliners
+from decky.db import get_recipes, save_recipe, delete_recipe, get_oneliners, NameExistsError
 
 
 class RecipesWindow(Gtk.Window):
@@ -204,11 +204,41 @@ class RecipeDialog:
             if next_:
                 model.swap(treeiter, next_)
 
+    def _error(self, msg):
+        dlg = Gtk.MessageDialog(transient_for=self.dialog, message_type=Gtk.MessageType.ERROR,
+                                buttons=Gtk.ButtonsType.OK, text=msg)
+        dlg.run()
+        dlg.destroy()
+
+    def _confirm(self, msg):
+        dlg = Gtk.MessageDialog(transient_for=self.dialog, message_type=Gtk.MessageType.QUESTION,
+                                buttons=Gtk.ButtonsType.YES_NO, text=msg)
+        resp = dlg.run()
+        dlg.destroy()
+        return resp == Gtk.ResponseType.YES
+
     def run_and_save(self):
-        response = self.dialog.run()
-        if response == Gtk.ResponseType.OK:
+        while True:
+            response = self.dialog.run()
+            if response != Gtk.ResponseType.OK:
+                break
             name = self.entry_name.get_text().strip()
             oneliners = [self.recipe_store[i][0] for i in range(len(self.recipe_store))]
-            if name:
-                save_recipe(name, oneliners, self.original_name)
+            if not name:
+                self._error("Recipe name is required.")
+                continue
+            try:
+                try:
+                    save_recipe(name, oneliners, self.original_name)
+                except NameExistsError:
+                    if self.original_name is not None:
+                        raise
+                    if not self._confirm(f"A recipe named '{name}' already exists. Replace it?"):
+                        continue
+                    save_recipe(name, oneliners, self.original_name, overwrite=True)
+                break
+            except NameExistsError:
+                self._error(f"A recipe named '{name}' already exists. Pick a different name.")
+            except Exception as e:
+                self._error(f"Failed to save:\n{e}")
         self.dialog.destroy()

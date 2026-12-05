@@ -4,7 +4,8 @@ import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, GLib, Pango
 
-from decky.db import get_oneliners, save_oneliner, delete_oneliner
+from decky.db import (get_oneliners, save_oneliner, delete_oneliner,
+                      NameExistsError, recipes_using, get_setting)
 
 
 class PlaysWindow(Gtk.Window):
@@ -177,6 +178,7 @@ class PlaysWindow(Gtk.Window):
             self._confirm_timer = None
         self._confirm_target = None
         self.btn_delete.set_label("-")
+        self.btn_delete.set_tooltip_text(None)
         self.btn_delete.get_style_context().remove_class("destructive-action")
         return False
 
@@ -191,7 +193,14 @@ class PlaysWindow(Gtk.Window):
         else:
             self._reset_del()
             self._confirm_target = name
-            self.btn_delete.set_label(f"Confirm delete '{name}'?")
+            users = recipes_using(name)
+            note = ""
+            if users:
+                note = f" - used in {len(users)} recipe{'s' if len(users) != 1 else ''}"
+            if (get_setting("bootstrap_script") or "") == name:
+                note += " + is your bootstrap script"
+            self.btn_delete.set_label(f"Confirm delete '{name}'{note}?")
+            self.btn_delete.set_tooltip_text(", ".join(users) if users else None)
             self.btn_delete.get_style_context().add_class("destructive-action")
             self._confirm_timer = GLib.timeout_add(3000, self._reset_del)
 
@@ -255,14 +264,44 @@ class OnelinerDialog:
         self.dialog.get_content_area().add(grid)
         self.dialog.show_all()
 
+    def _error(self, msg):
+        dlg = Gtk.MessageDialog(transient_for=self.dialog, message_type=Gtk.MessageType.ERROR,
+                                buttons=Gtk.ButtonsType.OK, text=msg)
+        dlg.run()
+        dlg.destroy()
+
+    def _confirm(self, msg):
+        dlg = Gtk.MessageDialog(transient_for=self.dialog, message_type=Gtk.MessageType.QUESTION,
+                                buttons=Gtk.ButtonsType.YES_NO, text=msg)
+        resp = dlg.run()
+        dlg.destroy()
+        return resp == Gtk.ResponseType.YES
+
     def run_and_save(self):
-        response = self.dialog.run()
-        if response == Gtk.ResponseType.OK:
+        while True:
+            response = self.dialog.run()
+            if response != Gtk.ResponseType.OK:
+                break
             name = self.entry_name.get_text().strip()
             buf = self.entry_command.get_buffer()
             command = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).strip()
             category = self.entry_category.get_text().strip()
             description = self.entry_description.get_text().strip()
-            if name and command:
-                save_oneliner(name, command, category, description, self.original_name)
+            if not (name and command):
+                self._error("Name and command are both required.")
+                continue
+            try:
+                try:
+                    save_oneliner(name, command, category, description, self.original_name)
+                except NameExistsError:
+                    if self.original_name is not None:
+                        raise
+                    if not self._confirm(f"A one-liner named '{name}' already exists. Replace it?"):
+                        continue
+                    save_oneliner(name, command, category, description, self.original_name, overwrite=True)
+                break
+            except NameExistsError:
+                self._error(f"A one-liner named '{name}' already exists. Pick a different name.")
+            except Exception as e:
+                self._error(f"Failed to save:\n{e}")
         self.dialog.destroy()

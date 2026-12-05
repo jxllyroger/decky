@@ -11,6 +11,10 @@ _TMPL_VAR_RE = re.compile(r"\{\{(\w+)\}\}")
 DB_DIR = os.path.expanduser("~/.config/decky")
 DB_PATH = os.path.join(DB_DIR, "decky.db")
 
+
+class NameExistsError(Exception):
+    """Raised when a save would collide with an existing one-liner/recipe name."""
+
 def get_conn():
     os.makedirs(DB_DIR, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
@@ -80,7 +84,26 @@ def get_oneliners():
     with get_conn() as conn:
         return [dict(r) for r in conn.execute("SELECT * FROM oneliners ORDER BY category, name")]
 
-def save_oneliner(name, command, category="", description="", original_name=None):
+def oneliner_exists(name):
+    with get_conn() as conn:
+        return conn.execute("SELECT 1 FROM oneliners WHERE name=?", (name,)).fetchone() is not None
+
+def recipes_using(name):
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT r.name FROM recipes r "
+            "JOIN recipe_oneliners ro ON r.id = ro.recipe_id "
+            "JOIN oneliners o ON o.id = ro.oneliner_id "
+            "WHERE o.name=? ORDER BY r.name",
+            (name,)
+        ).fetchall()
+        return [r["name"] for r in rows]
+
+def save_oneliner(name, command, category="", description="", original_name=None, overwrite=False):
+    # Adding onto a taken name needs overwrite=True; renaming onto one is never allowed.
+    if name != original_name and oneliner_exists(name):
+        if original_name is not None or not overwrite:
+            raise NameExistsError(name)
     with get_conn() as conn:
         if original_name and original_name != name:
             conn.execute(
@@ -101,6 +124,8 @@ def save_oneliner(name, command, category="", description="", original_name=None
 def delete_oneliner(name):
     with get_conn() as conn:
         conn.execute("DELETE FROM oneliners WHERE name=?", (name,))
+        # don't leave the bootstrap setting pointing at a one-liner that is gone
+        conn.execute("UPDATE settings SET value='' WHERE key='bootstrap_script' AND value=?", (name,))
 
 # --- Recipes ---
 def get_recipes():
@@ -121,7 +146,14 @@ def get_recipes():
                 recipes_map[rid]["oneliners"].append(r["oneliner_name"])
         return list(recipes_map.values())
 
-def save_recipe(name, oneliner_names, original_name=None):
+def recipe_exists(name):
+    with get_conn() as conn:
+        return conn.execute("SELECT 1 FROM recipes WHERE name=?", (name,)).fetchone() is not None
+
+def save_recipe(name, oneliner_names, original_name=None, overwrite=False):
+    if name != original_name and recipe_exists(name):
+        if original_name is not None or not overwrite:
+            raise NameExistsError(name)
     with get_conn() as conn:
         if original_name and original_name != name:
             conn.execute("UPDATE recipes SET name=? WHERE name=?", (name, original_name))
@@ -170,15 +202,27 @@ def export_data(path):
     with open(path, 'w') as f:
         json.dump(data, f, indent=4)
 
-def import_data(path):
-    """Import oneliners and recipes from a JSON file. Skips duplicates."""
+def import_data(path, overwrite=False):
+    """Import oneliners and recipes from JSON. Existing names are skipped unless
+    overwrite=True. Returns (imported, skipped)."""
     import json
     with open(path) as f:
         data = json.load(f)
+    added = skipped = 0
     for ol in data.get("oneliners", []):
-        save_oneliner(ol["name"], ol["command"], ol.get("category", ""), ol.get("description", ""))
+        if oneliner_exists(ol["name"]) and not overwrite:
+            skipped += 1
+            continue
+        save_oneliner(ol["name"], ol["command"], ol.get("category", ""),
+                      ol.get("description", ""), overwrite=True)
+        added += 1
     for r in data.get("recipes", []):
-        save_recipe(r["name"], r.get("oneliners", []))
+        if recipe_exists(r["name"]) and not overwrite:
+            skipped += 1
+            continue
+        save_recipe(r["name"], r.get("oneliners", []), overwrite=True)
+        added += 1
+    return added, skipped
 
 
 def apply_bootstrap(command):

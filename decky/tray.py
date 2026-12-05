@@ -161,8 +161,36 @@ class DeckyApp:
         f.add_pattern("*.json")
         dialog.add_filter(f)
         if dialog.run() == Gtk.ResponseType.OK:
-            import_data(dialog.get_filename())
+            path = dialog.get_filename()
+            dialog.hide()
+            self._import_with_prompt(path)
         dialog.destroy()
+
+    def _import_with_prompt(self, path):
+        def info(msg, kind=Gtk.MessageType.INFO):
+            d = Gtk.MessageDialog(message_type=kind, buttons=Gtk.ButtonsType.OK, text=msg)
+            d.run()
+            d.destroy()
+
+        try:
+            added, skipped = import_data(path)
+        except Exception as e:
+            info(f"Import failed:\n{e}", Gtk.MessageType.ERROR)
+            return
+        if not skipped:
+            info(f"Imported {added} item(s).")
+            return
+        d = Gtk.MessageDialog(
+            message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.YES_NO,
+            text=f"Imported {added} new item(s). {skipped} already exist and were left alone.\n\n"
+                 "Replace the existing ones with the imported versions?")
+        resp = d.run()
+        d.destroy()
+        if resp == Gtk.ResponseType.YES:
+            try:
+                import_data(path, overwrite=True)
+            except Exception as e:
+                info(f"Import failed:\n{e}", Gtk.MessageType.ERROR)
 
     def quit(self, _):
         Gtk.main_quit()
