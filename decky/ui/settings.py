@@ -272,3 +272,13 @@ class SettingsWindow(Gtk.Window):
         self._uninstall_armed = False
         self.btn_uninstall.set_label("Uninstall Decky")
         return False
+
+    def _show_error(self, msg):
+        dlg = Gtk.MessageDialog(
+            transient_for=self,
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.OK,
+            text=msg
+        )
+        dlg.run()
+        dlg.destroy()
