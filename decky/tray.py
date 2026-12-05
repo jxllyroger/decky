@@ -62,7 +62,6 @@ class DeckyApp:
 
     def on_right_click(self, icon, button, time):
         menu = self.build_menu()
-        show_startup_splash()
         menu.popup(None, None, Gtk.StatusIcon.position_menu, icon, button, time)
 
     def build_menu(self):
