@@ -113,4 +113,4 @@ if [[ "$answer" =~ ^[Yy]$ ]]; then
     nohup python3 "$DECKY_DEST/main.py" &>/dev/null &
     echo "Decky started. Look for the tray icon."
 fi
-[ -f VERSION ] && cp -f VERSION "$HOME/.local/share/decky/VERSION"
+[ -f "$DECKY_SRC/VERSION" ] && cp -f "$DECKY_SRC/VERSION" "$DECKY_DEST/VERSION"

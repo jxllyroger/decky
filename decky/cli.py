@@ -100,7 +100,7 @@ def main():
     if not args and target:
         conn = sqlite3.connect(DB_PATH)
         rc_b64 = base64.b64encode(_build_remote_rc(conn).encode()).decode()
-        os.execvp("ssh", ["ssh", "-t", target, f"bash --rcfile <(echo {rc_b64} | base64 -d)"])
+        os.execvp("ssh", ["ssh", "-t", target, f"bash -c 'exec bash --rcfile <(echo {rc_b64} | base64 -d)'"])
 
     if not args:
         conn = sqlite3.connect(DB_PATH)

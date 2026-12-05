@@ -136,23 +136,6 @@ def pick_window(windows):
     return selected
 
 
-def apply_bootstrap(command):
-    if get_setting("bootstrap_enabled") != "true":
-        return command
-    b_name = (get_setting("bootstrap_oneliner") or "Panel Check").strip()
-    if not b_name:
-        return command
-    smart = (get_setting("bootstrap_smart") or "true") == "true"
-    if smart and not re.search(r"\$(?:PANEL|DOMLOG_GLOB|FPM_POOL_GLOB|FPM_LOG_GLOB)\b", command):
-        return command
-    ol = next((o for o in get_oneliners() if o["name"] == b_name), None)
-    if not ol:
-        return command
-    b_cmd = ol["command"].strip()
-    if command.lstrip().startswith(b_cmd):
-        return command
-    return f"{b_cmd}\n{command}"
-
 
 def fire_command(command):
     command = apply_bootstrap(command)

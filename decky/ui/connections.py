@@ -205,7 +205,7 @@ class HostDialog:
             ("Host:",                  "Host",                   host["Host"] if host else ""),
             ("HostName:",              "HostName",               opts.get("HostName", "")),
             ("User:",                  "User",                   opts.get("User", "")),
-            ("Port:",                  "Port",                   opts.get("Port", "22")),
+            ("Port:",                  "Port",                   opts.get("Port", "")),
             ("IdentityFile:",          "IdentityFile",           opts.get("IdentityFile", "")),
             ("ProxyJump:",             "ProxyJump",              opts.get("ProxyJump", "")),
             ("ControlMaster:",         "ControlMaster",          opts.get("ControlMaster", "")),
@@ -224,6 +224,7 @@ class HostDialog:
             grid.attach(lbl, 0, i, 1, 1)
             grid.attach(entry, 1, i, 1, 1)
             self.entries[key] = entry
+        self.entries["Port"].set_placeholder_text("22")
 
         self.dialog.get_content_area().add(grid)
         self.dialog.show_all()
