@@ -22,6 +22,18 @@ class DeckyApp:
     def __init__(self):
         init_db()
 
+        # Regenerate the jumper once per version so template changes reach existing installs
+        try:
+            from decky.db import save_setting
+            from decky.updater import get_local_version
+            ver = get_local_version()
+            if get_setting("jumper_enabled") == "true" and get_setting("jumper_gen_version") != ver:
+                from decky.jumper import write_jumper
+                write_jumper()
+                save_setting("jumper_gen_version", ver)
+        except Exception as e:
+            print(f"Jumper refresh failed: {e}")
+
         self.icon = Gtk.StatusIcon()
         icon_path = os.path.join(os.path.dirname(__file__), "decky.svg")
         if os.path.exists(icon_path):

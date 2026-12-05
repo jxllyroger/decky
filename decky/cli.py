@@ -8,6 +8,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from decky.db import DB_PATH, get_setting, resolve_command
 
+MAX_RC_B64 = 100_000  # stay well under the ~128 KB per-argument kernel limit
+
 
 def _build_remote_rc(conn):
     """Generate a self-contained bash rc payload providing deck() + tab-completion in remote shells."""
@@ -93,6 +95,19 @@ def main():
         sys.exit(1)
 
     args = sys.argv[1:]
+
+    # Used by the jumper: print the login rcfile as base64 (exit 3 = disabled, 4 = too large)
+    if args and args[0] == "--rc-b64":
+        if (get_setting("jumper_login_rc") or "true") != "true":
+            sys.exit(3)
+        b64 = base64.b64encode(_build_remote_rc(sqlite3.connect(DB_PATH)).encode()).decode()
+        if len(b64) > MAX_RC_B64:
+            print(f"decky: library too large to inject ({len(b64) // 1024} KB, limit "
+                  f"{MAX_RC_B64 // 1024} KB) - starting a plain shell.", file=sys.stderr)
+            sys.exit(4)
+        print(b64)
+        return
+
     target = None
     if args and args[0].startswith("@"):
         target = args.pop(0)[1:]

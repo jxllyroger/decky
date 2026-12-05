@@ -77,6 +77,10 @@ class SettingsWindow(Gtk.Window):
         self.entry_jmp_host    = self._row(self.jmp_grid, 1, "SSH Host:",      get_setting("jumper_host")       or "bastion")
         self.entry_jmp_timeout = self._row(self.jmp_grid, 2, "Cmd Timeout:",   get_setting("jumper_timeout")    or "2h")
         self.entry_jmp_rcmd    = self._row(self.jmp_grid, 3, "Remote Cmd:",    get_setting("jumper_remote_cmd") or "ssh")
+        self.chk_login_rc = Gtk.CheckButton(label="Load library into interactive logins")
+        self.chk_login_rc.set_active((get_setting("jumper_login_rc") or "true") == "true")
+        self.jmp_grid.attach(Gtk.Label(label="Login Shell:", xalign=0), 0, 4, 1, 1)
+        self.jmp_grid.attach(self.chk_login_rc, 1, 4, 1, 1)
 
         self.jmp_grid.set_sensitive(self.chk_jumper.get_active())
         self._uninstall_armed = False
@@ -185,6 +189,7 @@ class SettingsWindow(Gtk.Window):
         save_setting("jumper_host",      self.entry_jmp_host.get_text().strip())
         save_setting("jumper_timeout",   self.entry_jmp_timeout.get_text().strip())
         save_setting("jumper_remote_cmd", self.entry_jmp_rcmd.get_text().strip())
+        save_setting("jumper_login_rc", "true" if self.chk_login_rc.get_active() else "false")
 
         if self.chk_jumper.get_active():
             try:
