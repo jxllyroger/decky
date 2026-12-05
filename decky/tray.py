@@ -35,6 +35,7 @@ class DeckyApp:
         self.icon.connect("activate", self.on_left_click)
 
         self._start_hotkey_listener()
+        show_startup_splash()
 
     def _start_hotkey_listener(self):
         def listen():
@@ -96,6 +97,10 @@ class DeckyApp:
         menu.append(item_settings)
 
         menu.append(Gtk.SeparatorMenuItem())
+
+        item_about = Gtk.MenuItem(label="About")
+        item_about.connect("activate", lambda *_: AboutDialog())
+        menu.append(item_about)
 
         item_quit = Gtk.MenuItem(label="Quit")
         item_quit.connect("activate", self.quit)
