@@ -16,7 +16,9 @@ MISSING=()
 for pkg in python3 sqlite3 wmctrl xdotool; do
     command -v $pkg &>/dev/null || MISSING+=($pkg)
 done
-dpkg -s librsvg2-common &>/dev/null || MISSING+=(librsvg2-common)
+for pkg in librsvg2-common python3-gi gir1.2-gtk-3.0 python3-pip; do
+    dpkg -s "$pkg" &>/dev/null || MISSING+=("$pkg")
+done
 
 if [ ${#MISSING[@]} -gt 0 ]; then
     echo "  Installing: ${MISSING[*]}"
@@ -28,7 +30,7 @@ fi
 # --- Python dependencies ---
 echo ""
 echo "[2/4] Installing Python dependencies..."
-pip install pygobject pynput --break-system-packages -q
+pip install pynput --break-system-packages -q
 echo "  Done."
 
 # --- Install Decky app ---
@@ -42,6 +44,7 @@ fi
 mkdir -p "$DECKY_DEST"
 cp -r "$DECKY_SRC/main.py" "$DECKY_DEST/"
 cp -r "$DECKY_SRC/decky" "$DECKY_DEST/"
+if [ -f "$DECKY_SRC/VERSION" ]; then cp -f "$DECKY_SRC/VERSION" "$DECKY_DEST/VERSION"; fi
 
 # Install XDG icon and .desktop entry
 ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
@@ -113,4 +116,3 @@ if [[ "$answer" =~ ^[Yy]$ ]]; then
     nohup python3 "$DECKY_DEST/main.py" &>/dev/null &
     echo "Decky started. Look for the tray icon."
 fi
-[ -f "$DECKY_SRC/VERSION" ] && cp -f "$DECKY_SRC/VERSION" "$DECKY_DEST/VERSION"

@@ -74,7 +74,10 @@ def write_ssh_config(hosts):
 
     # Backup existing config
     backup_path = SSH_CONFIG + ".decky.bak"
+    orig_path = SSH_CONFIG + ".decky.orig"
     if os.path.exists(SSH_CONFIG):
+        if not os.path.exists(orig_path):  # one-time pristine copy, never overwritten
+            shutil.copy2(SSH_CONFIG, orig_path)
         shutil.copy2(SSH_CONFIG, backup_path)
 
     # Write the validated config
@@ -268,5 +271,6 @@ class HostDialog:
                     buttons=Gtk.ButtonsType.OK, text=f"Failed to save SSH config:\n{e}")
                 err.run()
                 err.destroy()
+                self.dialog.destroy()
                 return
         self.dialog.destroy()

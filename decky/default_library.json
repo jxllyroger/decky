@@ -32,13 +32,13 @@
         },
         {
             "name": "fpm_settings",
-            "command": "tail -n 30 $FPM_POOL_GLOB 2>/dev/null | grep -E \"==>|pm\\.max_children|pm\\.max_requests\"",
+            "command": "grep -HE \"^\\s*pm\\.(max_children|max_requests)\" $FPM_POOL_GLOB 2>/dev/null",
             "category": "PHP-FPM",
             "description": "Check pm.max_children and pm.max_requests across FPM pools"
         },
         {
             "name": "max_children_board",
-            "command": "grep -h \"reached max_children\" $FPM_LOG_GLOB 2>/dev/null | awk '{print $5}' | sort | uniq -c | sort -nr",
+            "command": "grep -hE \"reached (pm\\.)?max_children\" $FPM_LOG_GLOB 2>/dev/null | awk '{print $5}' | sort | uniq -c | sort -nr",
             "category": "PHP-FPM",
             "description": "Check for max_children warnings in PHP-FPM logs"
         },
@@ -62,7 +62,7 @@
         },
         {
             "name": "top_sites_hr",
-            "command": "grep -c $(date +%d/%b/%Y:%H) $DOMLOG_GLOB 2>/dev/null | grep -v :0 | sort -t: -k2 -nr | head -10",
+            "command": "grep -c $(date +%d/%b/%Y:%H) $DOMLOG_GLOB 2>/dev/null | grep -v ':0$' | sort -t: -k2 -nr | head -10",
             "category": "Web Logs",
             "description": "Top 10 hit sites this hour"
         },

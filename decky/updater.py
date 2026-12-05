@@ -1,6 +1,7 @@
 # updater.py - GitHub update checker/installer (via git) and clean uninstaller
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,23 @@ APP_DESKTOP = os.path.expanduser("~/.local/share/applications/decky.desktop")
 AUTOSTART_DESKTOP = os.path.expanduser("~/.config/autostart/decky.desktop")
 ICON_PATH = os.path.expanduser("~/.local/share/icons/hicolor/scalable/apps/decky.svg")
 BASHRC_D = os.path.expanduser("~/.bashrc.d")
+
+
+GIT_ENV = {
+    **os.environ,
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=8",
+}
+
+
+def _run_clone(url, dest, timeout):
+    try:
+        return subprocess.run(
+            ["git", "clone", "--depth", "1", "--branch", "main", url, dest],
+            cwd="/tmp", capture_output=True, text=True, timeout=timeout, env=GIT_ENV
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess([], 1, "", f"Timed out cloning {url}")
 
 
 def get_local_version():
@@ -38,10 +56,7 @@ def check_remote_version(repo="jxllyroger/decky"):
         for url in _repo_urls(repo):
             shutil.rmtree(tmp_dir, ignore_errors=True)
             os.makedirs(tmp_dir, exist_ok=True)
-            proc = subprocess.run(
-                ["git", "clone", "--depth", "1", "--branch", "main", url, tmp_dir],
-                cwd="/tmp", capture_output=True, text=True, timeout=15
-            )
+            proc = _run_clone(url, tmp_dir, 15)
             ver_file = os.path.join(tmp_dir, "VERSION")
             if proc.returncode == 0 and os.path.exists(ver_file):
                 return open(ver_file).read().strip()
@@ -60,10 +75,7 @@ def apply_github_update(repo="jxllyroger/decky"):
         for url in _repo_urls(repo):
             shutil.rmtree(tmp_dir, ignore_errors=True)
             os.makedirs(tmp_dir, exist_ok=True)
-            proc = subprocess.run(
-                ["git", "clone", "--depth", "1", "--branch", "main", url, tmp_dir],
-                cwd="/tmp", capture_output=True, text=True, timeout=25
-            )
+            proc = _run_clone(url, tmp_dir, 25)
             if proc.returncode == 0:
                 cloned = True
                 break
@@ -103,6 +115,8 @@ def restart_decky():
 
 def uninstall_decky(remove_config=False):
     jumper_name = (get_setting("jumper_name") or "decky").strip()
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", jumper_name):
+        jumper_name = "decky"  # never build a path from an unvalidated name
     for path in (BIN_PATH, APP_DESKTOP, AUTOSTART_DESKTOP, ICON_PATH,
                  os.path.join(BASHRC_D, "deck"), os.path.join(BASHRC_D, jumper_name)):
         if os.path.exists(path):

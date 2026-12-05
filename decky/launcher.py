@@ -5,9 +5,8 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk
 import subprocess
 import re
-
-_VAR_RE = re.compile(r"\{\{(\w+)\}\}")
 import time
+
 
 from decky.db import get_oneliners, get_recipes, get_setting, apply_bootstrap
 
@@ -145,6 +144,10 @@ def fire_command(command):
 
     terminal = get_setting("terminal") or "guake"
     windows = get_terminal_windows()
+
+    if not windows and "guake" not in terminal:
+        # No terminal found: don't type into whatever window has focus
+        return
 
     if len(windows) > 1:
         win = pick_window(windows)
@@ -323,7 +326,7 @@ class LauncherWindow(Gtk.Window):
             for ol_name in item["oneliners"]:
                 ol = next((i for i in self.items if i["label"] == ol_name and i["type"] == "oneliner"), None)
                 if ol:
-                    safe_lbl = ol_name.replace("'", "'\''")
+                    safe_lbl = ol_name.replace("'", "'\\''")
                     steps.append(f"printf '\n=== %s ===\n' '{safe_lbl}'\n{ol['command']}")
             if steps:
                 fire_command("\n".join(steps))
