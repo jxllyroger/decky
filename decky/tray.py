@@ -61,6 +61,7 @@ class DeckyApp:
 
     def on_right_click(self, icon, button, time):
         menu = self.build_menu()
+        show_startup_splash()
         menu.popup(None, None, Gtk.StatusIcon.position_menu, icon, button, time)
 
     def build_menu(self):
@@ -125,6 +126,7 @@ class DeckyApp:
 
     def open_settings(self, _):
         from decky.ui.settings import SettingsWindow
+from decky.ui.about import show_startup_splash, AboutDialog
         SettingsWindow().show_all()
 
     def on_export(self, _):
