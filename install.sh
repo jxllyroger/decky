@@ -13,7 +13,7 @@ echo ""
 # --- System packages ---
 echo "[1/4] Checking system packages..."
 MISSING=()
-for pkg in python3 sqlite3 wmctrl xdotool; do
+for pkg in python3 sqlite3 wmctrl xdotool git; do
     command -v $pkg &>/dev/null || MISSING+=($pkg)
 done
 for pkg in librsvg2-common python3-gi gir1.2-gtk-3.0 python3-pip; do
@@ -29,8 +29,14 @@ fi
 
 # --- Python dependencies ---
 echo ""
-echo "[2/4] Installing Python dependencies..."
-pip install pynput --break-system-packages -q
+echo "[2/4] Checking Python dependencies..."
+if python3 -c 'import pynput' &>/dev/null; then
+    echo "  pynput already installed."
+elif apt-cache show python3-pynput &>/dev/null; then
+    sudo apt install -y python3-pynput
+else
+    pip install pynput --break-system-packages -q
+fi
 echo "  Done."
 
 # --- Install Decky app ---
@@ -42,8 +48,10 @@ if pgrep -f "$DECKY_DEST/main.py" &>/dev/null; then
     sleep 0.3
 fi
 mkdir -p "$DECKY_DEST"
-cp -r "$DECKY_SRC/main.py" "$DECKY_DEST/"
+cp "$DECKY_SRC/main.py" "$DECKY_DEST/"
+rm -rf "$DECKY_DEST/decky"   # drop files removed upstream instead of merging over them
 cp -r "$DECKY_SRC/decky" "$DECKY_DEST/"
+find "$DECKY_DEST/decky" -name __pycache__ -type d -prune -exec rm -rf {} +
 if [ -f "$DECKY_SRC/VERSION" ]; then cp -f "$DECKY_SRC/VERSION" "$DECKY_DEST/VERSION"; fi
 
 # Install XDG icon and .desktop entry
@@ -61,7 +69,7 @@ Comment=Decky SSH and command manager
 Exec=python3 $DECKY_DEST/main.py
 Icon=decky
 Terminal=false
-Categories=Utility;System;TerminalEmulator;
+Categories=Utility;System;
 DESKTOP
 
 # Install ~/.local/bin/decky wrapper
@@ -80,7 +88,23 @@ echo "[4/4] Checking ~/.bashrc..."
 mkdir -p "$BASHRC_D"
 
 # Install standalone `deck` CLI helper into ~/.bashrc.d/deck
-echo "ZGVjaygpIHsgcHl0aG9uMyAiJEhPTUUvLmxvY2FsL3NoYXJlL2RlY2t5L2RlY2t5L2NsaS5weSIgIiRAIjsgfQpfZGVja19jb21wbGV0aW9ucygpIHsKICAgIGxvY2FsIGlkeD0xCiAgICBbWyAiJHtDT01QX1dPUkRTWzFdfSIgPT0gQCogXV0gJiYgaWR4PTIKICAgIFsgIiRDT01QX0NXT1JEIiAtbmUgIiRpZHgiIF0gJiYgcmV0dXJuCiAgICBsb2NhbCBjdXI9IiR7Q09NUF9XT1JEU1tDT01QX0NXT1JEXX0iCiAgICBsb2NhbCBiZWZvcmVfY3Vyc29yPSIke0NPTVBfTElORTowOkNPTVBfUE9JTlR9IgogICAgbG9jYWwgbmFtZXM9JChzcWxpdGUzICIkSE9NRS8uY29uZmlnL2RlY2t5L2RlY2t5LmRiIiAiU0VMRUNUIG5hbWUgRlJPTSBvbmVsaW5lcnMgVU5JT04gU0VMRUNUIG5hbWUgRlJPTSByZWNpcGVzIE9SREVSIEJZIG5hbWUiIDI+L2Rldi9udWxsKQogICAgbG9jYWwgSUZTPSQnXG4nCiAgICBDT01QUkVQTFk9KCAkKGNvbXBnZW4gLVcgIiR7bmFtZXN9IiAtLSAiJHtjdXJ9IikgKQogICAgaWYgW1sgISAiJGJlZm9yZV9jdXJzb3IiID1+IFtcIiddW15cIiddKiQgXV07IHRoZW4KICAgICAgICBDT01QUkVQTFk9KCIke0NPTVBSRVBMWVtAXS8vIC9cXCB9IikKICAgIGZpCn0KY29tcGxldGUgLUYgX2RlY2tfY29tcGxldGlvbnMgZGVjawo=" | base64 -d > "$BASHRC_D/deck"
+cat > "$BASHRC_D/deck" << 'DECK'
+deck() { python3 "$HOME/.local/share/decky/decky/cli.py" "$@"; }
+_deck_completions() {
+    local idx=1
+    [[ "${COMP_WORDS[1]}" == @* ]] && idx=2
+    [ "$COMP_CWORD" -ne "$idx" ] && return
+    local cur="${COMP_WORDS[COMP_CWORD]}"
+    local before_cursor="${COMP_LINE:0:COMP_POINT}"
+    local names=$(sqlite3 "$HOME/.config/decky/decky.db" "SELECT name FROM oneliners UNION SELECT name FROM recipes ORDER BY name" 2>/dev/null)
+    local IFS=$'\n'
+    COMPREPLY=( $(compgen -W "${names}" -- "${cur}") )
+    if [[ ! "$before_cursor" =~ [\"'][^\"']*$ ]]; then
+        COMPREPLY=("${COMPREPLY[@]// /\\ }")
+    fi
+}
+complete -F _deck_completions deck
+DECK
 
 if ! grep -q "bashrc.d" ~/.bashrc; then
     cat >> ~/.bashrc << 'BASHRC'
@@ -111,7 +135,7 @@ fi
 echo ""
 echo "Open Settings in Decky to configure your Jumper and enable autostart."
 echo ""
-read -p "Start Decky now? [y/N] " answer
+read -p "Start Decky now? [y/N] " answer || answer=""
 if [[ "$answer" =~ ^[Yy]$ ]]; then
     nohup python3 "$DECKY_DEST/main.py" &>/dev/null &
     echo "Decky started. Look for the tray icon."
