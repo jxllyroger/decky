@@ -100,11 +100,15 @@ def init_db():
                 (key, value)
             )
 
-    with get_conn() as conn:
-        count = conn.execute("SELECT COUNT(*) FROM oneliners").fetchone()[0]
-    default_lib = os.path.join(os.path.dirname(__file__), "default_library.json")
-    if count == 0 and os.path.exists(default_lib):
-        import_data(default_lib)
+    # Seed the default library once. Without the flag, deleting every one-liner
+    # would bring the defaults back on the next start.
+    if get_setting("library_seeded") != "true":
+        with get_conn() as conn:
+            count = conn.execute("SELECT COUNT(*) FROM oneliners").fetchone()[0]
+        default_lib = os.path.join(os.path.dirname(__file__), "default_library.json")
+        if count == 0 and os.path.exists(default_lib):
+            import_data(default_lib)
+        save_setting("library_seeded", "true")
 
 # --- One Liners ---
 def get_oneliners():
