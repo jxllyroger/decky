@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 from decky.db import get_setting
+from decky.jumper import is_decky_file
 
 INSTALL_DIR = os.path.expanduser("~/.local/share/decky")
 CONFIG_DIR = os.path.expanduser("~/.config/decky")
@@ -116,13 +117,18 @@ def restart_decky():
 
 
 def uninstall_decky(remove_config=False):
-    jumper_name = (get_setting("jumper_name") or "decky").strip()
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", jumper_name):
-        jumper_name = "decky"  # never build a path from an unvalidated name
+    # Only delete jumper files that Decky generated, never a same-named file of the user's.
+    jumper_names = {(get_setting("jumper_name") or "decky").strip(),
+                    (get_setting("jumper_written_name") or "").strip()}
     for path in (BIN_PATH, APP_DESKTOP, AUTOSTART_DESKTOP, ICON_PATH,
-                 os.path.join(BASHRC_D, "deck"), os.path.join(BASHRC_D, jumper_name)):
+                 os.path.join(BASHRC_D, "deck")):
         if os.path.exists(path):
             os.remove(path)
+    for name in jumper_names:
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):  # never build a path from an unvalidated name
+            path = os.path.join(BASHRC_D, name)
+            if is_decky_file(path):
+                os.remove(path)
     if os.path.exists(INSTALL_DIR):
         shutil.rmtree(INSTALL_DIR, ignore_errors=True)
     if remove_config and os.path.exists(CONFIG_DIR):

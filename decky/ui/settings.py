@@ -8,7 +8,7 @@ import os
 import shutil
 
 from decky.db import get_setting, save_setting, get_oneliners
-from decky.jumper import write_jumper, write_autostart
+from decky.jumper import write_jumper, remove_jumper, write_autostart
 from decky.hotkey import normalize_hotkey, validate_hotkey
 from decky.updater import get_local_version, check_remote_version, apply_github_update, restart_decky, uninstall_decky
 
@@ -206,6 +206,12 @@ class SettingsWindow(Gtk.Window):
                     buttons=Gtk.ButtonsType.OK, text=f"Failed to write jumper:\n{e}")
                 err.run()
                 err.destroy()
+                return
+        else:
+            try:
+                remove_jumper()
+            except OSError as e:
+                self._show_error(f"Could not remove the jumper file:\n{e}")
                 return
 
         dialog = Gtk.MessageDialog(
