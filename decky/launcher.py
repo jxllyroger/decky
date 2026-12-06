@@ -305,15 +305,16 @@ class LauncherWindow(Gtk.Window):
 
         model, treeiter = self.tree.get_selection().get_selected()
         if treeiter:
-            self.execute_item(model[treeiter][0])
+            self.execute_item(model[treeiter][0], model[treeiter][2])
 
     def on_row_activated(self, tree, path, column):
         model = tree.get_model()
         treeiter = model.get_iter(path)
-        self.execute_item(model[treeiter][0])
+        self.execute_item(model[treeiter][0], model[treeiter][2])
 
-    def execute_item(self, label):
-        item = next((i for i in self.items if i["label"] == label), None)
+    def execute_item(self, label, item_type):
+        # match on type too: a one-liner and a recipe may share a label in older databases
+        item = next((i for i in self.items if i["label"] == label and i["type"] == item_type), None)
         if not item:
             return
 

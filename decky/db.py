@@ -31,6 +31,11 @@ DB_PATH = os.path.join(DB_DIR, "decky.db")
 class NameExistsError(Exception):
     """Raised when a save would collide with an existing one-liner/recipe name."""
 
+
+class NameInUseError(Exception):
+    """Raised when a name is already used by the *other* kind (one-liner vs recipe).
+    The CLI and launcher look names up across both, so they must stay unique."""
+
 @contextmanager
 def get_conn():
     """Yield a connection that commits on success, rolls back on error, always closes."""
@@ -122,6 +127,8 @@ def recipes_using(name):
         return [r["name"] for r in rows]
 
 def save_oneliner(name, command, category="", description="", original_name=None, overwrite=False):
+    if name != original_name and recipe_exists(name):
+        raise NameInUseError(f"'{name}' is already used by a recipe. One-liners and recipes share one namespace.")
     # Adding onto a taken name needs overwrite=True; renaming onto one is never allowed.
     if name != original_name and oneliner_exists(name):
         if original_name is not None or not overwrite:
@@ -173,6 +180,8 @@ def recipe_exists(name):
         return conn.execute("SELECT 1 FROM recipes WHERE name=?", (name,)).fetchone() is not None
 
 def save_recipe(name, oneliner_names, original_name=None, overwrite=False):
+    if name != original_name and oneliner_exists(name):
+        raise NameInUseError(f"'{name}' is already used by a one-liner. One-liners and recipes share one namespace.")
     if name != original_name and recipe_exists(name):
         if original_name is not None or not overwrite:
             raise NameExistsError(name)
@@ -232,14 +241,14 @@ def import_data(path, overwrite=False):
         data = json.load(f)
     added = skipped = 0
     for ol in data.get("oneliners", []):
-        if oneliner_exists(ol["name"]) and not overwrite:
+        if (oneliner_exists(ol["name"]) and not overwrite) or recipe_exists(ol["name"]):
             skipped += 1
             continue
         save_oneliner(ol["name"], ol["command"], ol.get("category", ""),
                       ol.get("description", ""), overwrite=True)
         added += 1
     for r in data.get("recipes", []):
-        if recipe_exists(r["name"]) and not overwrite:
+        if (recipe_exists(r["name"]) and not overwrite) or oneliner_exists(r["name"]):
             skipped += 1
             continue
         save_recipe(r["name"], r.get("oneliners", []), overwrite=True)
