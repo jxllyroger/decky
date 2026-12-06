@@ -136,6 +136,18 @@ def pick_window(windows):
 
 
 
+def _notify(msg):
+    dlg = Gtk.MessageDialog(message_type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.OK, text=msg)
+    dlg.set_keep_above(True)
+    dlg.run()
+    dlg.destroy()
+
+
+def _paste_key(wm_class):
+    # xterm has no Ctrl+Shift+V; it pastes with Shift+Insert (from the PRIMARY selection)
+    return "shift+Insert" if "xterm" in (wm_class or "") else "ctrl+shift+v"
+
+
 def fire_command(command):
     command = apply_bootstrap(command)
     command = resolve_variables(command)
@@ -147,27 +159,41 @@ def fire_command(command):
 
     if not windows and "guake" not in terminal:
         # No terminal found: don't type into whatever window has focus
+        _notify("No terminal window found. Open a terminal and try again.")
         return
 
+    target_class = ""
     if len(windows) > 1:
         win = pick_window(windows)
         if not win:
             return
-        subprocess.Popen(["wmctrl", "-ia", win["id"]])
+        subprocess.call(["wmctrl", "-ia", win["id"]])
+        target_class = win["class"]
     elif len(windows) == 1:
-        subprocess.Popen(["wmctrl", "-ia", windows[0]["id"]])
+        subprocess.call(["wmctrl", "-ia", windows[0]["id"]])
+        target_class = windows[0]["class"]
 
     if "guake" in terminal:
         subprocess.call(["guake", "--show"])
+        target_class = "guake"
 
+    key = _paste_key(target_class)
     clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+    previous = clip.wait_for_text()  # restored after pasting
     clip.set_text(command, -1)
     clip.store()
+    if key == "shift+Insert":
+        Gtk.Clipboard.get(Gdk.SELECTION_PRIMARY).set_text(command, -1)
 
     time.sleep(0.3)
-    subprocess.call(["xdotool", "key", "--clearmodifiers", "ctrl+shift+v"])
+    subprocess.call(["xdotool", "key", "--clearmodifiers", key])
     time.sleep(0.05)
     subprocess.call(["xdotool", "key", "Return"])
+
+    if previous is not None:
+        time.sleep(0.2)
+        clip.set_text(previous, -1)
+        clip.store()
 
 
 class LauncherWindow(Gtk.Window):

@@ -137,6 +137,7 @@ class DeckyApp:
         from decky.launcher import LauncherWindow
         self._launcher = LauncherWindow()
         self._launcher.show_all()
+        self._launcher.present()  # ask the WM for focus; the window is undecorated
 
     def open_oneliners(self, _):
         from decky.ui.oneliners import PlaysWindow
