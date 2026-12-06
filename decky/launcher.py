@@ -9,6 +9,7 @@ import time
 
 
 from decky.db import get_oneliners, get_recipes, get_setting, apply_bootstrap
+from decky.terminal import KNOWN_TERMINALS, detect_terminal
 
 
 def get_all_items():
@@ -90,8 +91,7 @@ def resolve_variables(command):
 def get_terminal_windows():
     try:
         out = subprocess.check_output(["wmctrl", "-lx"], text=True).splitlines()
-        terminal_classes = ["guake", "xterm", "gnome-terminal", "xfce4-terminal",
-                            "konsole", "tilix", "alacritty", "kitty", "terminator"]
+        terminal_classes = KNOWN_TERMINALS
         windows = []
         for line in out:
             parts = line.split(None, 4)
@@ -142,7 +142,7 @@ def fire_command(command):
     if command is None:
         return
 
-    terminal = get_setting("terminal") or "guake"
+    terminal = get_setting("terminal") or detect_terminal()
     windows = get_terminal_windows()
 
     if not windows and "guake" not in terminal:

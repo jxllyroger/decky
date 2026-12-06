@@ -2,10 +2,26 @@
 # Single SQLite file at ~/.config/decky/decky.db
 
 import sqlite3
+from contextlib import contextmanager
 import os
 import re
 
-_ENV_VAR_RE = re.compile(r"\$\{?[A-Z_][A-Z0-9_]*\}?")
+_STD_ENV = frozenset(
+    "HOME PATH USER LOGNAME PWD OLDPWD SHELL TERM LANG LC_ALL HOSTNAME TMPDIR "
+    "UID EUID PPID IFS PS1 DISPLAY EDITOR RANDOM SECONDS LINENO".split()
+)
+_USE_RE = re.compile(r"\$\{?([A-Z_][A-Z0-9_]*)")
+_ASSIGN_RE = re.compile(r"(?<![\w$])([A-Z_][A-Z0-9_]*)=")
+
+
+def _uses_bootstrap_vars(command, boot_cmd):
+    """True if command uses a variable the pre-script sets (or, when we can't tell
+    what it sets, any non-standard variable)."""
+    used = set(_USE_RE.findall(command)) - _STD_ENV
+    if not used:
+        return False
+    defined = set(_ASSIGN_RE.findall(boot_cmd)) - _STD_ENV
+    return bool(used & defined) if defined else True
 _TMPL_VAR_RE = re.compile(r"\{\{(\w+)\}\}")
 
 DB_DIR = os.path.expanduser("~/.config/decky")
@@ -15,12 +31,18 @@ DB_PATH = os.path.join(DB_DIR, "decky.db")
 class NameExistsError(Exception):
     """Raised when a save would collide with an existing one-liner/recipe name."""
 
+@contextmanager
 def get_conn():
+    """Yield a connection that commits on success, rolls back on error, always closes."""
     os.makedirs(DB_DIR, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 def init_db():
     with get_conn() as conn:
@@ -54,7 +76,7 @@ def init_db():
             # App
             ("hotkey",          "<ctrl>+k"),
             ("autostart",       "false"),
-            ("terminal",          "guake"),
+            ("terminal",          ""),
             ("github_repo",       "jxllyroger/decky"),
             # Bootstrap
             ("bootstrap_enabled", "false"),
@@ -233,11 +255,6 @@ def apply_bootstrap(command):
     if not script_name:
         return command
 
-    smart = (get_setting("bootstrap_smart") or "true") == "true"
-    if smart:
-        if not _ENV_VAR_RE.search(command):
-            return command
-
     with get_conn() as conn:
         row = conn.execute("SELECT command FROM oneliners WHERE name=?", (script_name,)).fetchone()
     if not row or not row["command"].strip():
@@ -245,6 +262,10 @@ def apply_bootstrap(command):
 
     boot_cmd = row["command"].strip()
     if command.lstrip().startswith(boot_cmd):
+        return command
+
+    smart = (get_setting("bootstrap_smart") or "true") == "true"
+    if smart and not _uses_bootstrap_vars(command, boot_cmd):
         return command
     return f"{boot_cmd}\n{command}"
 

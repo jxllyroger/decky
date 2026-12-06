@@ -12,19 +12,8 @@ from decky.jumper import write_jumper, write_autostart
 from decky.hotkey import normalize_hotkey, validate_hotkey
 from decky.updater import get_local_version, check_remote_version, apply_github_update, restart_decky, uninstall_decky
 
-KNOWN_TERMINALS = [
-    "guake", "xterm", "gnome-terminal", "xfce4-terminal",
-    "konsole", "tilix", "alacritty", "kitty", "terminator"
-]
+from decky.terminal import detect_terminal
 
-def detect_terminal():
-    env_terminal = os.environ.get("TERMINAL")
-    if env_terminal and shutil.which(env_terminal):
-        return env_terminal
-    for term in KNOWN_TERMINALS:
-        if shutil.which(term):
-            return term
-    return ""
 
 class SettingsWindow(Gtk.Window):
     def __init__(self):
