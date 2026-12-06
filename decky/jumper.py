@@ -106,7 +106,7 @@ def write_jumper():
         f"    local rc=$?",
         f"    [ $rc -ne 0 ] && return $rc",
         f"    local b64=$(printf '%s\\n' \"$payload\" | base64 -w0)",
-        f"    ssh -q -t -S \"$sock\" {host} \"{remote_cmd} $target \\\"echo $b64 | base64 -d | bash\\\"\"",
+        f"    ssh -q -t -S \"$sock\" {host} \"{remote_cmd} $target \\\"bash -c \\\\\\\"\\\\\\$(echo $b64 | base64 -d)\\\\\\\"\\\"\"",
         f"}}",
         f"",
         f"function _{name}_completions {{",

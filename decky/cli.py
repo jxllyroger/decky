@@ -89,6 +89,22 @@ complete -F _deck_completions deck
 """
 
 
+def _login_rc_b64():
+    """Return (b64, note). b64 is None when login injection is off or the library is too big;
+    note is a message for stderr in the too-big case."""
+    if (get_setting("jumper_login_rc") or "true") != "true":
+        return None, None
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        b64 = base64.b64encode(_build_remote_rc(conn).encode()).decode()
+    finally:
+        conn.close()
+    if len(b64) > MAX_RC_B64:
+        return None, (f"decky: library too large to inject ({len(b64) // 1024} KB, limit "
+                      f"{MAX_RC_B64 // 1024} KB) - starting a plain shell.")
+    return b64, None
+
+
 def main():
     if not os.path.exists(DB_PATH):
         print(f"Error: Decky database not found at {DB_PATH}. Launch Decky once to initialize.")
@@ -98,13 +114,12 @@ def main():
 
     # Used by the jumper: print the login rcfile as base64 (exit 3 = disabled, 4 = too large)
     if args and args[0] == "--rc-b64":
-        if (get_setting("jumper_login_rc") or "true") != "true":
-            sys.exit(3)
-        b64 = base64.b64encode(_build_remote_rc(sqlite3.connect(DB_PATH)).encode()).decode()
-        if len(b64) > MAX_RC_B64:
-            print(f"decky: library too large to inject ({len(b64) // 1024} KB, limit "
-                  f"{MAX_RC_B64 // 1024} KB) - starting a plain shell.", file=sys.stderr)
+        b64, note = _login_rc_b64()
+        if note:
+            print(note, file=sys.stderr)
             sys.exit(4)
+        if b64 is None:
+            sys.exit(3)
         print(b64)
         return
 
@@ -113,8 +128,11 @@ def main():
         target = args.pop(0)[1:]
 
     if not args and target:
-        conn = sqlite3.connect(DB_PATH)
-        rc_b64 = base64.b64encode(_build_remote_rc(conn).encode()).decode()
+        rc_b64, note = _login_rc_b64()
+        if note:
+            print(note, file=sys.stderr)
+        if rc_b64 is None:  # disabled in Settings, or too large for one ssh argument
+            os.execvp("ssh", ["ssh", "-t", target])
         os.execvp("ssh", ["ssh", "-t", target, f"bash -c 'exec bash --rcfile <(echo {rc_b64} | base64 -d)'"])
 
     if not args:
@@ -144,7 +162,9 @@ def main():
 
     if target:
         b64 = base64.b64encode((cmd + "\n").encode()).decode()
-        os.execvp("ssh", ["ssh", "-q", "-t", target, f"echo {b64} | base64 -d | bash"])
+        # bash -c "$(...)" instead of "... | bash": the script is not read from stdin, so commands
+        # that read stdin (read, cat, ssh without -n) can't swallow the rest of it.
+        os.execvp("ssh", ["ssh", "-q", "-t", target, f'bash -c "$(echo {b64} | base64 -d)"'])
     else:
         os.execvp("bash", ["bash", "-c", cmd])
 
