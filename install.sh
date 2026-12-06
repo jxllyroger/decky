@@ -1,5 +1,5 @@
 #!/bin/bash
-# Decky Installer
+# Decky Installer (multi-distro: apt, dnf, pacman, zypper)
 
 set -e
 
@@ -10,32 +10,61 @@ BASHRC_D="$HOME/.bashrc.d"
 echo "=== Decky Installer ==="
 echo ""
 
-# --- System packages ---
-echo "[1/4] Checking system packages..."
-MISSING=()
-for pkg in python3 sqlite3 wmctrl xdotool git; do
-    command -v $pkg &>/dev/null || MISSING+=($pkg)
-done
-for pkg in librsvg2-common python3-gi gir1.2-gtk-3.0 python3-pip; do
-    dpkg -s "$pkg" &>/dev/null || MISSING+=("$pkg")
+# --- Detect package manager ---
+PM=""
+for candidate in apt-get dnf pacman zypper; do
+    if command -v "$candidate" &>/dev/null; then PM="$candidate"; break; fi
 done
 
-if [ ${#MISSING[@]} -gt 0 ]; then
-    echo "  Installing: ${MISSING[*]}"
-    sudo apt install -y "${MISSING[@]}"
+SUDO=""
+[ "$(id -u)" -ne 0 ] && SUDO="sudo"
+
+case "$PM" in
+    apt-get) PKGS="python3 python3-pip python3-gi gir1.2-gtk-3.0 librsvg2-common sqlite3 wmctrl xdotool"
+             PM_INSTALL="$SUDO apt-get install -y" ;;
+    dnf)     PKGS="python3 python3-pip python3-gobject gtk3 librsvg2 sqlite wmctrl xdotool"
+             PM_INSTALL="$SUDO dnf install -y" ;;
+    pacman)  PKGS="python python-pip python-gobject gtk3 librsvg sqlite wmctrl xdotool"
+             PM_INSTALL="$SUDO pacman -S --needed --noconfirm" ;;
+    zypper)  PKGS="python3 python3-pip python3-gobject typelib-1_0-Gtk-3_0 librsvg sqlite3 wmctrl xdotool"
+             PM_INSTALL="$SUDO zypper install -y" ;;
+    *)       PKGS=""
+             PM_INSTALL="" ;;
+esac
+
+# --- System packages ---
+echo "[1/4] Checking system dependencies..."
+NEED_PKGS=0
+for bin in python3 sqlite3 wmctrl xdotool; do
+    command -v "$bin" &>/dev/null || NEED_PKGS=1
+done
+python3 -c "import gi; gi.require_version('Gtk','3.0'); from gi.repository import Gtk, GdkPixbuf" &>/dev/null || NEED_PKGS=1
+python3 -m pip --version &>/dev/null || NEED_PKGS=1
+
+if [ "$NEED_PKGS" -eq 1 ]; then
+    if [ -z "$PM" ]; then
+        echo "  Unsupported package manager. Please install manually:"
+        echo "    python3, pip, PyGObject (GTK 3 bindings), librsvg, sqlite3, wmctrl, xdotool"
+        exit 1
+    fi
+    echo "  Installing via $PM: $PKGS"
+    [ "$PM" = "apt-get" ] && $SUDO apt-get update -qq || true
+    $PM_INSTALL $PKGS
 else
-    echo "  All system packages present."
+    echo "  All system dependencies present."
 fi
 
 # --- Python dependencies ---
 echo ""
-echo "[2/4] Checking Python dependencies..."
-if python3 -c 'import pynput' &>/dev/null; then
+echo "[2/4] Installing Python dependencies..."
+if python3 -c "import pynput" &>/dev/null; then
     echo "  pynput already installed."
-elif apt-cache show python3-pynput &>/dev/null; then
-    sudo apt install -y python3-pynput
 else
-    pip install pynput --break-system-packages -q
+    # Order: PEP 668 systems, older pip (no such flag), then per-user as a last resort
+    python3 -m pip install pynput --break-system-packages -q 2>/dev/null \
+        || python3 -m pip install pynput -q 2>/dev/null \
+        || python3 -m pip install --user pynput -q 2>/dev/null \
+        || { echo "  ERROR: could not install pynput via pip."; exit 1; }
 fi
 echo "  Done."
 
@@ -48,10 +77,8 @@ if pgrep -f "$DECKY_DEST/main.py" &>/dev/null; then
     sleep 0.3
 fi
 mkdir -p "$DECKY_DEST"
-cp "$DECKY_SRC/main.py" "$DECKY_DEST/"
-rm -rf "$DECKY_DEST/decky"   # drop files removed upstream instead of merging over them
+cp -r "$DECKY_SRC/main.py" "$DECKY_DEST/"
 cp -r "$DECKY_SRC/decky" "$DECKY_DEST/"
-find "$DECKY_DEST/decky" -name __pycache__ -type d -prune -exec rm -rf {} +
 if [ -f "$DECKY_SRC/VERSION" ]; then cp -f "$DECKY_SRC/VERSION" "$DECKY_DEST/VERSION"; fi
 
 # Install XDG icon and .desktop entry
@@ -69,7 +96,7 @@ Comment=Decky SSH and command manager
 Exec=python3 $DECKY_DEST/main.py
 Icon=decky
 Terminal=false
-Categories=Utility;System;
+Categories=Utility;System;TerminalEmulator;
 DESKTOP
 
 # Install ~/.local/bin/decky wrapper
@@ -82,31 +109,16 @@ WRAPPER
 chmod +x "$BIN_DIR/decky"
 echo "  Done."
 
-# --- Ensure ~/.bashrc sources ~/.bashrc.d ---
+# --- Ensure shell rc sources ~/.bashrc.d ---
 echo ""
 echo "[4/4] Checking ~/.bashrc..."
 mkdir -p "$BASHRC_D"
 
 # Install standalone `deck` CLI helper into ~/.bashrc.d/deck
-cat > "$BASHRC_D/deck" << 'DECK'
-deck() { python3 "$HOME/.local/share/decky/decky/cli.py" "$@"; }
-_deck_completions() {
-    local idx=1
-    [[ "${COMP_WORDS[1]}" == @* ]] && idx=2
-    [ "$COMP_CWORD" -ne "$idx" ] && return
-    local cur="${COMP_WORDS[COMP_CWORD]}"
-    local before_cursor="${COMP_LINE:0:COMP_POINT}"
-    local names=$(sqlite3 "$HOME/.config/decky/decky.db" "SELECT name FROM oneliners UNION SELECT name FROM recipes ORDER BY name" 2>/dev/null)
-    local IFS=$'\n'
-    COMPREPLY=( $(compgen -W "${names}" -- "${cur}") )
-    if [[ ! "$before_cursor" =~ [\"'][^\"']*$ ]]; then
-        COMPREPLY=("${COMPREPLY[@]// /\\ }")
-    fi
-}
-complete -F _deck_completions deck
-DECK
+echo "ZGVjaygpIHsgcHl0aG9uMyAiJEhPTUUvLmxvY2FsL3NoYXJlL2RlY2t5L2RlY2t5L2NsaS5weSIgIiRAIjsgfQpfZGVja19jb21wbGV0aW9ucygpIHsKICAgIGxvY2FsIGlkeD0xCiAgICBbWyAiJHtDT01QX1dPUkRTWzFdfSIgPT0gQCogXV0gJiYgaWR4PTIKICAgIFsgIiRDT01QX0NXT1JEIiAtbmUgIiRpZHgiIF0gJiYgcmV0dXJuCiAgICBsb2NhbCBjdXI9IiR7Q09NUF9XT1JEU1tDT01QX0NXT1JEXX0iCiAgICBsb2NhbCBiZWZvcmVfY3Vyc29yPSIke0NPTVBfTElORTowOkNPTVBfUE9JTlR9IgogICAgbG9jYWwgbmFtZXM9JChzcWxpdGUzICIkSE9NRS8uY29uZmlnL2RlY2t5L2RlY2t5LmRiIiAiU0VMRUNUIG5hbWUgRlJPTSBvbmVsaW5lcnMgVU5JT04gU0VMRUNUIG5hbWUgRlJPTSByZWNpcGVzIE9SREVSIEJZIG5hbWUiIDI+L2Rldi9udWxsKQogICAgbG9jYWwgSUZTPSQnXG4nCiAgICBDT01QUkVQTFk9KCAkKGNvbXBnZW4gLVcgIiR7bmFtZXN9IiAtLSAiJHtjdXJ9IikgKQogICAgaWYgW1sgISAiJGJlZm9yZV9jdXJzb3IiID1+IFtcIiddW15cIiddKiQgXV07IHRoZW4KICAgICAgICBDT01QUkVQTFk9KCIke0NPTVBSRVBMWVtAXS8vIC9cXCB9IikKICAgIGZpCn0KY29tcGxldGUgLUYgX2RlY2tfY29tcGxldGlvbnMgZGVjawo=" | base64 -d > "$BASHRC_D/deck"
 
-if ! grep -q "bashrc.d" ~/.bashrc; then
+# Pick the right rc file: Fedora/Arch/Debian all use ~/.bashrc for bash
+if ! grep -q "bashrc.d" ~/.bashrc 2>/dev/null; then
     cat >> ~/.bashrc << 'BASHRC'
 
 # Source ~/.bashrc.d
@@ -126,6 +138,21 @@ fi
 echo ""
 echo "=== Installation complete ==="
 echo ""
+
+# --- Environment warnings ---
+SESSION="$(echo "${XDG_SESSION_TYPE:-}" | tr '[:upper:]' '[:lower:]')"
+if [ "$SESSION" = "wayland" ]; then
+    echo "WARNING: Wayland session detected. The global hotkey, window focus and"
+    echo "         auto-typing rely on X11 and may not work. Log in with an X11"
+    echo "         session if you run into problems."
+    echo ""
+fi
+case "${XDG_CURRENT_DESKTOP:-}" in
+    *GNOME*) echo "NOTE: GNOME has no system tray by default. Install the AppIndicator"
+             echo "      extension to see the Decky tray icon."
+             echo "" ;;
+esac
+
 # LOCAL_BIN_CHECK
 echo "Start Decky:"
 echo "  decky   (or launch Decky from your application menu)"
@@ -135,7 +162,7 @@ fi
 echo ""
 echo "Open Settings in Decky to configure your Jumper and enable autostart."
 echo ""
-read -p "Start Decky now? [y/N] " answer || answer=""
+read -p "Start Decky now? [y/N] " answer
 if [[ "$answer" =~ ^[Yy]$ ]]; then
     nohup python3 "$DECKY_DEST/main.py" &>/dev/null &
     echo "Decky started. Look for the tray icon."
