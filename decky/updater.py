@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from decky.db import get_setting
+from decky.db import get_setting, get_jumpers
 from decky.jumper import is_decky_file
 
 INSTALL_DIR = os.path.expanduser("~/.local/share/decky")
@@ -118,8 +118,11 @@ def restart_decky():
 
 def uninstall_decky(remove_config=False):
     # Only delete jumper files that Decky generated, never a same-named file of the user's.
-    jumper_names = {(get_setting("jumper_name") or "decky").strip(),
-                    (get_setting("jumper_written_name") or "").strip()}
+    jumper_names = {
+        (get_setting("jumper_name") or "decky").strip(),
+        (get_setting("jumper_written_name") or "").strip(),
+        *(j["name"].strip() for j in get_jumpers()),
+    }
     for path in (BIN_PATH, APP_DESKTOP, AUTOSTART_DESKTOP, ICON_PATH,
                  os.path.join(BASHRC_D, "deck")):
         if os.path.exists(path):

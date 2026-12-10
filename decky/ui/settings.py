@@ -8,7 +8,7 @@ import os
 import shutil
 
 from decky.db import get_setting, save_setting, get_oneliners
-from decky.jumper import write_jumper, remove_jumper, write_autostart
+from decky.jumper import write_autostart
 from decky.hotkey import normalize_hotkey, validate_hotkey
 from decky.updater import get_local_version, check_remote_version, apply_github_update, restart_decky, uninstall_decky
 
@@ -54,35 +54,19 @@ class SettingsWindow(Gtk.Window):
         app_grid.attach(lbl_hint, 0, 3, 2, 1)
 
         # --- Jumper Section ---
-        jmp_frame = Gtk.Frame(label="Jumper")
-        jmp_outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        jmp_outer.set_border_width(10)
-        jmp_frame.add(jmp_outer)
+        jmp_frame = Gtk.Frame(label="Jumpers")
+        jmp_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        jmp_box.set_border_width(10)
+        jmp_frame.add(jmp_box)
         vbox.pack_start(jmp_frame, False, False, 0)
 
-        toggle_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        toggle_box.pack_start(Gtk.Label(label="Enable Jumper:"), False, False, 0)
-        self.chk_jumper = Gtk.CheckButton()
-        self.chk_jumper.set_active(get_setting("jumper_enabled") == "true")
-        self.chk_jumper.connect("toggled", self.on_jumper_toggled)
-        toggle_box.pack_start(self.chk_jumper, False, False, 0)
-        jmp_outer.pack_start(toggle_box, False, False, 0)
+        lbl_jmp = Gtk.Label(label="Manage SSH jump host wrapper functions in ~/.bashrc.d/", xalign=0)
+        lbl_jmp.set_line_wrap(True)
+        jmp_box.pack_start(lbl_jmp, True, True, 0)
 
-        self.jmp_grid = Gtk.Grid()
-        self.jmp_grid.set_row_spacing(10)
-        self.jmp_grid.set_column_spacing(10)
-        jmp_outer.pack_start(self.jmp_grid, False, False, 0)
-
-        self.entry_jmp_name    = self._row(self.jmp_grid, 0, "Function Name:", get_setting("jumper_name")       or "decky")
-        self.entry_jmp_host    = self._row(self.jmp_grid, 1, "SSH Host:",      get_setting("jumper_host")       or "bastion")
-        self.entry_jmp_timeout = self._row(self.jmp_grid, 2, "Cmd Timeout:",   get_setting("jumper_timeout")    or "2h")
-        self.entry_jmp_rcmd    = self._row(self.jmp_grid, 3, "Remote Cmd:",    get_setting("jumper_remote_cmd") or "ssh")
-        self.chk_login_rc = Gtk.CheckButton(label="Load library into interactive logins")
-        self.chk_login_rc.set_active((get_setting("jumper_login_rc") or "true") == "true")
-        self.jmp_grid.attach(Gtk.Label(label="Login Shell:", xalign=0), 0, 4, 1, 1)
-        self.jmp_grid.attach(self.chk_login_rc, 1, 4, 1, 1)
-
-        self.jmp_grid.set_sensitive(self.chk_jumper.get_active())
+        btn_jumpers = Gtk.Button(label="Manage Jumpers...")
+        btn_jumpers.connect("clicked", self._open_jumpers)
+        jmp_box.pack_start(btn_jumpers, False, False, 0)
         self._uninstall_armed = False
 
         # --- Bootstrap Section ---
@@ -167,8 +151,9 @@ class SettingsWindow(Gtk.Window):
         grid.attach(entry, 1, row, 1, 1)
         return entry
 
-    def on_jumper_toggled(self, widget):
-        self.jmp_grid.set_sensitive(widget.get_active())
+    def _open_jumpers(self, _):
+        from decky.ui.jumpers import JumpersWindow
+        JumpersWindow().show_all()
 
     def on_bootstrap_toggled(self, widget):
         self.boot_grid.set_sensitive(widget.get_active())
@@ -190,29 +175,6 @@ class SettingsWindow(Gtk.Window):
         save_setting("bootstrap_enabled", "true" if self.chk_bootstrap.get_active() else "false")
         save_setting("bootstrap_script",  self.combo_boot.get_active_text() or "")
         save_setting("bootstrap_smart",   "true" if self.chk_boot_smart.get_active() else "false")
-
-        save_setting("jumper_enabled",   "true" if self.chk_jumper.get_active() else "false")
-        save_setting("jumper_name",      self.entry_jmp_name.get_text().strip())
-        save_setting("jumper_host",      self.entry_jmp_host.get_text().strip())
-        save_setting("jumper_timeout",   self.entry_jmp_timeout.get_text().strip())
-        save_setting("jumper_remote_cmd", self.entry_jmp_rcmd.get_text().strip())
-        save_setting("jumper_login_rc", "true" if self.chk_login_rc.get_active() else "false")
-
-        if self.chk_jumper.get_active():
-            try:
-                write_jumper()
-            except Exception as e:
-                err = Gtk.MessageDialog(transient_for=self, message_type=Gtk.MessageType.ERROR,
-                    buttons=Gtk.ButtonsType.OK, text=f"Failed to write jumper:\n{e}")
-                err.run()
-                err.destroy()
-                return
-        else:
-            try:
-                remove_jumper()
-            except OSError as e:
-                self._show_error(f"Could not remove the jumper file:\n{e}")
-                return
 
         dialog = Gtk.MessageDialog(
             transient_for=self,

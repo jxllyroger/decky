@@ -23,9 +23,9 @@ class DeckyApp:
             from decky.db import save_setting
             from decky.updater import get_local_version
             ver = get_local_version()
-            if get_setting("jumper_enabled") == "true" and get_setting("jumper_gen_version") != ver:
-                from decky.jumper import write_jumper
-                write_jumper()
+            if get_setting("jumper_gen_version") != ver:
+                from decky.jumper import sync_jumpers
+                sync_jumpers()
                 save_setting("jumper_gen_version", ver)
         except Exception as e:
             print(f"Jumper refresh failed: {e}")
@@ -101,6 +101,10 @@ class DeckyApp:
         item_connections.connect("activate", self.open_connections)
         menu.append(item_connections)
 
+        item_jumpers = Gtk.MenuItem(label="Jumpers")
+        item_jumpers.connect("activate", self.open_jumpers)
+        menu.append(item_jumpers)
+
         menu.append(Gtk.SeparatorMenuItem())
 
         item_export = Gtk.MenuItem(label="Export Library")
@@ -150,6 +154,10 @@ class DeckyApp:
     def open_connections(self, _):
         from decky.ui.connections import ConnectionsWindow
         ConnectionsWindow().show_all()
+
+    def open_jumpers(self, _):
+        from decky.ui.jumpers import JumpersWindow
+        JumpersWindow().show_all()
 
     def open_settings(self, _):
         from decky.ui.settings import SettingsWindow

@@ -72,6 +72,16 @@ def init_db():
                 PRIMARY KEY (recipe_id, oneliner_id)
             );
 
+            CREATE TABLE IF NOT EXISTS jumpers (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                name        TEXT NOT NULL UNIQUE,
+                host        TEXT NOT NULL,
+                timeout     TEXT DEFAULT '2h',
+                remote_cmd  TEXT DEFAULT 'ssh',
+                login_rc    INTEGER DEFAULT 1,
+                enabled     INTEGER DEFAULT 1
+            );
+
             CREATE TABLE IF NOT EXISTS settings (
                 key   TEXT PRIMARY KEY,
                 value TEXT
@@ -109,6 +119,17 @@ def init_db():
         if count == 0 and os.path.exists(default_lib):
             import_data(default_lib)
         save_setting("library_seeded", "true")
+
+    if get_setting("jumpers_migrated") != "true":
+        if get_setting("jumper_enabled") == "true":
+            legacy_name = (get_setting("jumper_name") or "decky").strip()
+            legacy_host = (get_setting("jumper_host") or "bastion").strip()
+            legacy_timeout = (get_setting("jumper_timeout") or "2h").strip()
+            legacy_rcmd = (get_setting("jumper_remote_cmd") or "ssh").strip()
+            legacy_login = 1 if (get_setting("jumper_login_rc") or "true") == "true" else 0
+            if legacy_name and not jumper_exists(legacy_name):
+                save_jumper(legacy_name, legacy_host, legacy_timeout, legacy_rcmd, legacy_login, 1)
+        save_setting("jumpers_migrated", "true")
 
 # --- One Liners ---
 def get_oneliners():
@@ -211,6 +232,37 @@ def delete_recipe(name):
     with get_conn() as conn:
         conn.execute("DELETE FROM recipes WHERE name=?", (name,))
 
+# --- Jumpers ---
+def get_jumpers():
+    with get_conn() as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM jumpers ORDER BY name")]
+
+def jumper_exists(name):
+    with get_conn() as conn:
+        return conn.execute("SELECT 1 FROM jumpers WHERE name=?", (name,)).fetchone() is not None
+
+def save_jumper(name, host, timeout="2h", remote_cmd="ssh", login_rc=1, enabled=1, original_name=None):
+    if name != original_name and jumper_exists(name):
+        raise NameExistsError(name)
+    with get_conn() as conn:
+        if original_name and original_name != name:
+            conn.execute(
+                "UPDATE jumpers SET name=?, host=?, timeout=?, remote_cmd=?, login_rc=?, enabled=? WHERE name=?",
+                (name, host, timeout, remote_cmd, int(bool(login_rc)), int(bool(enabled)), original_name)
+            )
+        else:
+            conn.execute(
+                "INSERT INTO jumpers (name, host, timeout, remote_cmd, login_rc, enabled) "
+                "VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET host=excluded.host, timeout=excluded.timeout, "
+                "remote_cmd=excluded.remote_cmd, login_rc=excluded.login_rc, enabled=excluded.enabled",
+                (name, host, timeout, remote_cmd, int(bool(login_rc)), int(bool(enabled)))
+            )
+
+def delete_jumper(name):
+    with get_conn() as conn:
+        conn.execute("DELETE FROM jumpers WHERE name=?", (name,))
+
 # --- Settings ---
 def get_setting(key):
     with get_conn() as conn:
@@ -228,17 +280,18 @@ def save_setting(key, value):
 
 # --- Export / Import ---
 def export_data(path):
-    """Export all oneliners and recipes to a JSON file."""
+    """Export all oneliners, recipes, and jumpers to a JSON file."""
     import json
     data = {
         "oneliners": get_oneliners(),
-        "recipes": get_recipes()
+        "recipes": get_recipes(),
+        "jumpers": get_jumpers()
     }
     with open(path, 'w') as f:
         json.dump(data, f, indent=4)
 
 def import_data(path, overwrite=False):
-    """Import oneliners and recipes from JSON. Existing names are skipped unless
+    """Import oneliners, recipes, and jumpers from JSON. Existing names are skipped unless
     overwrite=True. Returns (imported, skipped)."""
     import json
     with open(path) as f:
@@ -257,6 +310,22 @@ def import_data(path, overwrite=False):
             continue
         save_recipe(r["name"], r.get("oneliners", []), overwrite=True)
         added += 1
+    for j in data.get("jumpers", []):
+        if jumper_exists(j["name"]) and not overwrite:
+            skipped += 1
+            continue
+        save_jumper(
+            j["name"],
+            j["host"],
+            j.get("timeout", "2h"),
+            j.get("remote_cmd", "ssh"),
+            j.get("login_rc", 1),
+            j.get("enabled", 1),
+        )
+        added += 1
+    if data.get("jumpers"):
+        from decky.jumper import sync_jumpers
+        sync_jumpers()
     return added, skipped
 
 
